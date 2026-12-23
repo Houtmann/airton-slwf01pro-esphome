@@ -4,7 +4,7 @@
 
 Ce dépôt documente l'intégration d'un climatiseur **Airton** utilisant le protocole **TuyaMCU**, à l'aide d'un dongle **SMLIGHT SLWF-01 Pro** reflashé. Le module se branche sur le port USB de l'unité intérieure : aucun câblage, aucun composant à souder.
 
-Il contient la configuration finale, deux firmwares de diagnostic, la table complète des datapoints, et surtout **les six pièges** sur lesquels on perd des heures.
+Il contient la configuration finale, deux firmwares de diagnostic, la table complète des datapoints, et surtout **les sept pièges** sur lesquels on perd des heures.
 
 ---
 
@@ -15,7 +15,7 @@ Il contient la configuration finale, deux firmwares de diagnostic, la table comp
 - [Pourquoi ce n'est pas immédiat](#pourquoi-ce-nest-pas-immédiat)
 - [Installation pas à pas](#installation-pas-à-pas)
 - [Table des datapoints](#table-des-datapoints)
-- [Les six pièges](#les-six-pièges)
+- [Les sept pièges](#les-sept-pièges)
 - [Ce qui ne fonctionne pas](#ce-qui-ne-fonctionne-pas)
 - [Crédits](#crédits)
 
@@ -120,11 +120,11 @@ Cette configuration donne de quoi piloter la clim pendant les essais **et** expo
 
 ### Étape 4 — La configuration finale
 
-Flashez [`airton-clim.yaml`](airton-clim.yaml). Vous obtenez dans Home Assistant : un thermostat, cinq modes, huit vitesses de ventilation, les deux oscillations, le mode nuit, le purificateur, l'affichage, la température de la pièce et les codes défaut.
+Flashez [`airton-clim.yaml`](airton-clim.yaml). Vous obtenez dans Home Assistant : un thermostat, cinq modes, huit vitesses de ventilation, les deux oscillations, le mode nuit, le purificateur, l'affichage, le mode Eco, le nettoyage, la température de la pièce et les codes défaut.
 
-La configuration qui tourne réellement chez moi est [`airton-clim-complet.yaml`](airton-clim-complet.yaml) (étape 9.9) : même base, plus une resynchronisation au boot qui attend la température, une resync périodique, la correction DP3 (+256), et des capteurs de diagnostic (boîte noire avant reboot, compteurs de trames aberrantes). Son en-tête retrace l'historique des étapes. Le nom du device y reste `slwf-sniffer`, pour conserver les identifiants d'entités.
+La configuration qui tourne réellement chez moi est [`airton-clim-complet.yaml`](airton-clim-complet.yaml) (étape 9.12) : même base, avec les switches Eco, Sleep, Purificateur et Nettoyage, plus une resynchronisation au boot qui attend la température, un bouton de resynchronisation manuelle, la correction DP3 (+256), et des capteurs de diagnostic (boîte noire avant reboot, compteurs de trames aberrantes). Son en-tête retrace l'historique des étapes. Le nom du device y reste `slwf-sniffer`, pour conserver les identifiants d'entités.
 
-> ⚠️ **Éprouvé partiellement.** Les datapoints 1, 2, 3, 4, 5 et 20 ont été vérifiés directement sur le matériel. Les datapoints **13, 105, 106, 107, 109 et 110** proviennent de la [documentation de devildant/acw02_esphome](https://github.com/devildant/acw02_esphome/blob/main/docs/TUYA_MCU_SETUP.md) et n'ont pas encore été retestés ici, pas plus que le bloc `active_state`. En cas de comportement inattendu, repliez-vous sur la configuration de l'étape 3, qui ne contient que du vérifié.
+> ⚠️ **Éprouvé partiellement.** Les datapoints 1, 2, 3, 4, 5 et 20 ont été vérifiés directement sur le matériel. Les datapoints **13, 105, 106, 107, 109 et 110** proviennent de la [documentation de devildant/acw02_esphome](https://github.com/devildant/acw02_esphome/blob/main/docs/TUYA_MCU_SETUP.md) et n'ont pas encore été retestés ici, pas plus que le bloc `active_state`. Le sens des DP **8, 12 et 111** est déduit d'une capture d'état (voir [la table](#table-des-datapoints)) : l'effet des commandes DP8 et DP111 n'a pas été testé, et DP12 reste à confirmer. En cas de comportement inattendu, repliez-vous sur la configuration de l'étape 3, qui ne contient que du vérifié.
 
 ### Flasher, concrètement
 
@@ -148,26 +148,31 @@ Si le port n'apparaît pas, installez le [pilote CH340](https://learn.sparkfun.c
 | DP | Type | Fonction | Remarque |
 |---|---|---|---|
 | 1 | switch | Marche / arrêt | |
-| 2 | int | Consigne | **en dixièmes** (240 = 24,0 °C) |
+| 2 | int | Consigne | **en dixièmes** (240 = 24,0 °C), sauf dans les réponses de statut complet : voir [piège n°7](#7-la-consigne-qui-tombe-à-2-c) |
 | 3 | int | Température ambiante | **en dixièmes**, voir piège n°3 |
 | 4 | enum | Mode | `0` auto · `1` froid · `2` déshu · **`3` chaud** · **`4` ventilation** |
 | 5 | enum | Ventilation | `0` auto · `1`→`5` vitesses · `6` silencieux · `7` turbo |
+| 8 | switch | Eco | d'après le manuel : mode Froid uniquement, consigne forcée à 23 °C, ventilation auto |
+| 12 | bool | Chauffe active | probable, à confirmer |
 | 13 | switch | Affichage | **write-only**, jamais rapporté — voir piège n°4 |
 | 20 | bitmask | Codes défaut | `0` = aucun défaut |
 | 105 | enum | Unité | `0` °C · `1` °F |
 | 106 | enum | Oscillation horizontale | `0` off · `1` on |
 | 107 | enum | Oscillation verticale | `0` off · `1` on · `2`→`6` positions |
-| 109 | switch | Mode nuit | |
-| 110 | switch | Purificateur (HEALTH) | |
+| 109 | switch | Mode nuit | d'après le manuel : en Chaud, abaisse la consigne de 2 °C sur 2 h |
+| 110 | switch | Purificateur (HEALTH) | ionisateur, actif par défaut d'après le manuel |
+| 111 | switch | Nettoyage | d'après le manuel : séchage de l'échangeur intérieur (~10 min), seulement après Froid ou Déshu |
 
-**Datapoints rapportés mais non identifiés** : `8`, `12`, `21`, `22`, `101`→`104`, `108`, `111`→`115`.
-Les boutons **ECO/SC**, **I FEEL** et **CLEAN** de la télécommande s'y trouvent probablement. Les contributions sont bienvenues.
+Le sens des DP 8, 12 et 111 vient d'une capture d'état complète du 06/12/2026, recoupée avec des tables publiées par d'autres utilisateurs ([fil HACF](https://forum.hacf.fr/t/module-wifi-climatisation-airton/20958) et un dump Tuya d'une autre clim). L'effet des commandes DP8 et DP111 n'a pas été testé.
+
+**Datapoints rapportés mais non identifiés** : `15` (probablement une oscillation), `21`, `22`, `101`→`104`, `108`, `112`→`115`.
+Les boutons **ECO** et **CLEAN** de la télécommande correspondent aux DP8 et DP111 ; **I FEEL** et **SC** (auto-nettoyage de l'unité extérieure, appui long) n'ont pas de DP connu. Les contributions sont bienvenues.
 
 > ⚠️ **L'ordre des modes est inhabituel** : `3` = chaud et `4` = ventilation, soit l'inverse du mapping Tuya le plus répandu. Vérifié sur le matériel. Si votre clim ventile quand vous demandez du chauffage, permutez ces deux valeurs.
 
 ---
 
-## Les six pièges
+## Les sept pièges
 
 ### 1. `rx_buffer_size` — le plus coûteux en temps
 
@@ -189,6 +194,8 @@ uart:
 
 Un piège aggravant : passer le composant `tuya` en `DEBUG` fait journaliser chaque mise à jour de datapoint, des dizaines de fois par seconde. Produire ces logs et les pousser par Wi-Fi consomme assez de temps processeur pour **faire déborder le tampon** — le remède devient la cause. Restez en `INFO` en usage normal.
 
+> `airton-clim-complet.yaml` se contente de `512` : ses nombreux capteurs de diagnostic consomment de la RAM, rare sur ESP8266. C'est un compromis ; avec la configuration simple, gardez `1024`.
+
 > Sur ESP32 avec UART matériel, ce piège n'existe pas.
 
 ### 2. `temperature_multiplier`
@@ -207,9 +214,9 @@ Utilisez la clé unique, qui couvre les deux :
 temperature_multiplier: 0.1
 ```
 
-### 3. « I FEEL » et la double sonde
+### 3. « I FEEL » et les deux valeurs du DP3
 
-Si votre télécommande possède un bouton **I FEEL**, elle mesure la température là où elle se trouve et l'envoie à la clim. Celle-ci publie alors **deux valeurs différentes sur le même DP3**, en alternance, plusieurs fois par seconde :
+La carte publie **deux valeurs différentes sur le même DP3**, en alternance, plusieurs fois par seconde :
 
 ```
 55 AA 03 07 00 08 03 02 00 04 00 00 00 E6 00   -> 230 = 23,0 °C
@@ -229,9 +236,11 @@ filters:
   - throttle_average: 30s
 ```
 
-On obtient une valeur stable — la moyenne des deux sondes — publiée toutes les trente secondes.
+On obtient une valeur stable, publiée toutes les trente secondes.
 
-> Désactiver I FEEL sur la télécommande devrait supprimer le problème à la source. Le datapoint correspondant n'a pas encore été identifié.
+> **Et « I FEEL » ?** Le bouton **I FEEL** de la télécommande lui fait mesurer la température là où elle se trouve et l'envoyer à la clim ; on pourrait croire que les deux valeurs viennent de là. **Correction (capture du 06/12/2026) :** l'alternance entre deux entiers voisins (ex. 26/27 °C) existe **aussi avec I FEEL désactivé**. C'est la sonde interne, arrondie. Désactiver I FEEL ne la supprime donc pas.
+>
+> I FEEL n'a pas d'effet visible sur DP3 : télécommande réchauffée en main 10 min, I FEEL actif, DP3 est monté de 21,0 à 21,4 puis 23,0 °C avec la puissance de chauffe (comportement de la sonde interne), pas vers 28-30 °C. Sur la régulation, le résultat est contradictoire : le 06/12, la clim s'est arrêtée dès la réactivation d'I FEEL, la pièce étant au-dessus de la consigne ; la nuit suivante, son comportement collait plutôt avec la sonde interne. Son effet n'est pas établi dans la durée. Le datapoint d'I FEEL n'a pas été identifié.
 
 ### 4. Les datapoints write-only
 
@@ -249,7 +258,9 @@ Avant ESPHome 2026.10, la réception logicielle bloquait environ **1 ms par octe
 
 Symptômes : octets perdus, erreurs de checksum dans les logs (`55!=xx`), watchdogs, redémarrages inexpliqués.
 
-La 2026.10 décode la réception par fronts. **ESPHome 2026.10.1 ou plus récent est donc recommandé** : cela corrige un défaut connu, sans prétendre éliminer toute perte d'octets (voir « Ce qui ne fonctionne pas »). Le correctif est en test sur le matériel de l'auteur depuis le 30/10/2026 ; il n'y a pas encore de recul.
+La 2026.10 décode la réception par fronts. **ESPHome 2026.10.1 ou plus récent est donc recommandé** : cela corrige un défaut connu, sans prétendre éliminer toute perte d'octets (voir « Ce qui ne fonctionne pas »).
+
+Le recul sur le matériel de l'auteur : avant, 10 à 20 redémarrages par jour ; avec 2026.10.1, aucun en 21 h au départ. Des redémarrages `r=4 exc=0` (redémarrage logiciel) persistent ensuite à plus faible fréquence : 17 en 8 jours fin novembre, 8 en 7 jours mi-décembre 2026. Leur cause n'est pas identifiée ; l'indisponibilité est très brève à chaque fois. C'est donc une amélioration nette, pas une solution complète.
 
 En complément, la configuration fixe `wifi: power_save_mode: none` : le mode `LIGHT` par défaut de l'ESP8266 aggrave les pertes d'octets.
 
@@ -269,13 +280,35 @@ filters:
 
 Source : le fil HACF [« Module WIFI climatisation Airton »](https://forum.hacf.fr/t/module-wifi-climatisation-airton/20958).
 
+### 7. La consigne qui tombe à 2 °C
+
+Dans ses réponses de statut complet (au démarrage, ou sur requête `0x08`), le MCU envoie la consigne (DP2) en **degrés entiers** (`21`), alors que ses rapports de changement sont en **dixièmes** (`210`). Avec `temperature_multiplier: 0.1`, on lit alors **2,1 °C**.
+
+Les **deux** configurations corrigent déjà cela : `airton-clim.yaml` par un `on_state` du thermostat, `airton-clim-complet.yaml` par un `on_datapoint_update` sur DP2 qui republie l'état sans rien écrire au MCU :
+
+```yaml
+    - sensor_datapoint: 2
+      datapoint_type: int
+      then:
+        - delay: 200ms      # laisser le climate traiter la trame
+        - lambda: |-
+            float t = id(clim_thermostat).target_temperature;
+            if (std::isnan(t) || t >= 16.0f) return;
+            float fixed = roundf(t * 10.0f);
+            if (fixed < 16.0f || fixed > 31.0f) return;
+            id(clim_thermostat).target_temperature = fixed;
+            id(clim_thermostat).publish_state();
+```
+
 ---
 
 ## Ce qui ne fonctionne pas
 
 **Aucune mesure de consommation.** La carte n'expose aucun datapoint de puissance ou d'énergie, et aucun projet connu n'en a trouvé. Pour suivre la consommation de votre clim, il faut un compteur externe.
 
-**Trois boutons non cartographiés** : ECO/SC, I FEEL et CLEAN. Ils existent parmi les datapoints listés plus haut, mais leur correspondance reste à établir.
+**DP3 en lecture seule.** Test du 06/12/2026 : écritures en dixièmes et en degrés entiers, I FEEL actif puis désactivé. L'unité bipe à chaque écriture mais l'ignore : DP3 ne prend jamais la valeur écrite, et il n'y a pas d'effet visible sur la puissance. On ne peut donc pas injecter la température d'un thermomètre externe par l'UART.
+
+**Deux boutons sans datapoint connu** : I FEEL et SC (auto-nettoyage de l'unité extérieure, appui long). ECO correspond au DP8 et CLEAN au DP111.
 
 **Le mode HVAC affiché reste imparfait.** Le composant `climate` de Tuya n'a pas été conçu pour des climatiseurs multi-modes ; utilisez le sélecteur **Mode** plutôt que la carte thermostat pour changer de mode.
 
@@ -290,7 +323,7 @@ Source : le fil HACF [« Module WIFI climatisation Airton »](https://forum.hacf
 - [**SMLIGHT**](https://github.com/smlight-tech/slwf-01pro-esphome) — configuration matérielle du SLWF-01 Pro (brochage UART, procédure de flash).
 - [**Composant Tuya d'ESPHome**](https://esphome.io/components/tuya/).
 
-Ce que ce dépôt apporte en propre : l'usage d'un **dongle du commerce sans soudure** en lieu et place d'un montage ESP32 sur PCB, le réglage `rx_buffer_size` propre à l'ESP8266 en software serial, et le diagnostic de la double sonde « I FEEL ».
+Ce que ce dépôt apporte en propre : l'usage d'un **dongle du commerce sans soudure** en lieu et place d'un montage ESP32 sur PCB, le réglage `rx_buffer_size` propre à l'ESP8266 en software serial, et le diagnostic des deux valeurs en alternance sur DP3.
 
 ## Licence
 

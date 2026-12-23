@@ -3,7 +3,7 @@
 #
 # À utiliser si votre climatiseur n'expose pas exactement les mêmes
 # datapoints que ceux du README, ou pour identifier ceux qui restent
-# non documentés (ECO, I FEEL, CLEAN...).
+# non documentés (I FEEL, SC...).
 #
 # Cette configuration donne de quoi piloter la clim pendant les essais,
 # ET expose TOUS les datapoints encore inconnus en LECTURE SEULE.
@@ -128,7 +128,8 @@ select:
 # =====================================================================
 # LES DATAPOINTS À IDENTIFIER — tous en lecture seule
 #
-# Les boutons ECO/SC, I FEEL et CLEAN se trouvent quelque part ici.
+# Déjà identifiés depuis : DP8 = ECO, DP111 = CLEAN, et DP12 = « chauffe
+# active » (probable). I FEEL et SC n'ont pas de datapoint connu.
 # =====================================================================
 sensor:
   - platform: tuya

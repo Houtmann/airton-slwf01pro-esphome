@@ -1,4 +1,60 @@
 # =====================================================================
+# SLWF-01 Pro v2.1  --  ETAPE 9.12 : RETRAIT DU DP3 EXPERIMENTAL, SWITCHES ECO / SLEEP / HEALTH / NETTOYAGE
+# =====================================================================
+# ETAPE 9.12 (06/12/2026) -- changements vs 9.11 :
+#   RETIRE : dispositif d'ecriture experimentale du DP3 (9.11). Test du
+#   06/12/2026 : l'unite bipe mais ignore l'ecriture, DP3 est donc en LECTURE
+#   SEULE pour la regulation. Supprimes : number « DP3 a ecrire », boutons
+#   « Ecrire DP3 (valeur ci-dessus) » et « Ecrire DP3 = thermometre salon »,
+#   sensor homeassistant interne ha_temp_salon, tag logger dp3_write.
+#   Inchanges : dp3_fix, dp3_watchdog, capteurs DP3, capture UART, bouton
+#   Resynchroniser, boite noire, etc.
+#   AJOUTE (switches tuya, comme « Affichage » : restore_mode DISABLED, donc
+#   rien d'ecrit au boot ; pas d'entity_category) :
+#     - « Eco »                    DP8
+#     - « Sleep (nuit) »           DP109
+#     - « Purificateur (health) »  DP110
+#     - « Nettoyage »              DP111
+#   AJOUTE (binary_sensor tuya) : « Chauffe active (DP12) » (DP12 = « heat »,
+#   a verifier : temoigne-t-il du compresseur actif ?).
+#   GARDE : binary_sensor « DP110 » (doublon du switch Purificateur, a retirer
+#   quand plus aucune reference HA).
+#   Cartographie DP (capture d'etat complete) : DP8 eco (bool), DP12 heat
+#   (bool, a verifier), DP109 sleep / mode nuit (bool), DP110 health /
+#   purificateur (bool), DP111 nettoyage (bool). DP3 lecture seule. Reste
+#   inchange.
+#
+# --- Entete etape 9.11 (historique, dispositif retire en 9.12) ---
+# ETAPE 9.11 (06/12/2026) -- changements vs 9.9 (9.10 = diagnostic reboots,
+# non reprise ici) :
+#   BUT : tester si l'unite ACCEPTE une ecriture du DP3 depuis le module, pour
+#   un jour lui envoyer la temperature d'un thermometre externe. Jusqu'ici
+#   DP3 n'etait que lu. EXPERIMENTAL, uniquement sur appui de bouton :
+#   aucun envoi automatique, aucun envoi au boot.
+#   QUOI (entity_category: config, nommes « experimental ») :
+#     - number  « DP3 a ecrire (brut, dixiemes) [experimental] » : 0-400,
+#       pas 1, mode box, initial 300, optimistic, non restaure (300 = 30,0 C).
+#     - button  « Ecrire DP3 (valeur ci-dessus) [experimental] » : envoie la
+#       valeur du number via tuya force_set_integer_datapoint_value(3, v)
+#       (type value, 4 octets big-endian ; la variante « force » evite le
+#       filtre « valeur inchangee » du cache tuya). Log WARN « DP3 ecriture
+#       -> v » (tag dp3_write).
+#     - button  « Ecrire DP3 = thermometre salon [experimental] » : lit
+#       sensor.temperature_salon_temperature (homeassistant, id interne
+#       ha_temp_salon, internal), arrondit en dixiemes, envoie DP3. Ne fait
+#       rien (log WARN) si NaN.
+#   INTERACTION avec les mecanismes DP3 : l'ecriture ne touche ni le cache
+#   tuya, ni les listeners (send_datapoint_command_ ne fait qu'emettre la
+#   trame). Si le MCU renvoie la valeur ecrite, elle passe dans le watchdog /
+#   les filtres comme n'importe quelle trame (« DP3 brut », compteurs,
+#   correction +256 inclus). Rien d'autre n'est modifie.
+#   RISQUE : le MCU encode DP3 sur un uint8 (debordement a 256 -> 26,0 C
+#   arrive en 4). L'unite ne gere peut-etre qu'UN octet : une valeur > 255
+#   pourrait etre tronquee (260 -> 4) ou ignoree.
+#   Cartographie DP : inchangee (DP3 devient lecture + ecriture experimentale).
+#
+# --- Entete etape 9.9 ---
+# =====================================================================
 # SLWF-01 Pro v2.1  --  ETAPE 9.9 : ATTENTE DE LA TEMPERATURE AVANT LE RESYNC BOOT
 # =====================================================================
 # ETAPE 9.9 (04/11/2026) -- changements vs 9.8 :
@@ -921,6 +977,28 @@ switch:
     switch_datapoint: 13
     icon: mdi:led-on
     restore_mode: DISABLED
+  # Etape 9.12 : DP8/109/110/111 identifies par capture d'etat. Meme style
+  # que « Affichage » : restore_mode DISABLED (rien d'ecrit au boot).
+  - platform: tuya
+    name: "Eco"
+    switch_datapoint: 8
+    icon: mdi:leaf
+    restore_mode: DISABLED
+  - platform: tuya
+    name: "Sleep (nuit)"
+    switch_datapoint: 109
+    icon: mdi:weather-night
+    restore_mode: DISABLED
+  - platform: tuya
+    name: "Purificateur (health)"
+    switch_datapoint: 110
+    icon: mdi:air-purifier
+    restore_mode: DISABLED
+  - platform: tuya
+    name: "Nettoyage"
+    switch_datapoint: 111
+    icon: mdi:broom
+    restore_mode: DISABLED
   # Etape 9.5 : active la capture UART RX (uart: debug), OFF a chaque boot
   - platform: template
     name: "Capture UART"
@@ -950,6 +1028,13 @@ text_sensor:
     entity_category: diagnostic
 
 binary_sensor:
+  # Etape 9.12 : doublon du switch Purificateur, a retirer quand plus aucune
+  # reference HA.
   - platform: tuya
     name: "DP110"
     sensor_datapoint: 110
+  # Etape 9.12 : DP12 = « heat », a verifier (compresseur actif ?).
+  - platform: tuya
+    name: "Chauffe active (DP12)"
+    sensor_datapoint: 12
+    icon: mdi:fire

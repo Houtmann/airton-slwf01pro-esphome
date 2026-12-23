@@ -209,13 +209,30 @@ switch:
     switch_datapoint: 13
     icon: mdi:led-on
 
+  # D'après le manuel : mode Froid uniquement, consigne forcée à 23 °C et
+  # ventilation auto. L'effet de la commande n'a pas été testé ici.
+  # restore_mode DISABLED : rien n'est écrit à la clim au démarrage.
+  - platform: tuya
+    name: "Eco"
+    switch_datapoint: 8
+    icon: mdi:leaf
+    restore_mode: DISABLED
+
+  # D'après le manuel : séchage de l'échangeur intérieur (~10 min),
+  # seulement après Froid ou Déshumidification. Effet non testé ici.
+  - platform: tuya
+    name: "Nettoyage"
+    switch_datapoint: 111
+    icon: mdi:broom
+    restore_mode: DISABLED
+
 # =====================================================================
 # CAPTEURS
 # =====================================================================
 sensor:
   # LA température de la pièce.
   #   multiply 0.1         dixièmes de degré  -> °C
-  #   median               absorbe l'alternance entre les deux sondes
+  #   median               absorbe l'alternance entre deux valeurs voisines
   #   throttle_average 30s une valeur par 30 s au lieu de ~20 par seconde
   # Sans ces filtres, ce seul capteur suffit à saturer la base recorder
   # de Home Assistant. Voir la section « I FEEL » du README.
